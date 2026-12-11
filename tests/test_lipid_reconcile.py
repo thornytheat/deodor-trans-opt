@@ -64,11 +64,11 @@ class TestLipidReconcile(unittest.TestCase):
         self.assertEqual(report.effective_weight, 0.0)
         self.assertTrue(report.weight_conserved)
 
-    def test_fault_replay_all_nine_scenarios_pass(self) -> None:
+    def test_fault_replay_all_scenarios_pass(self) -> None:
         summary = run_fault_replay()
         self.assertTrue(summary.all_passed)
-        self.assertEqual(summary.total_scenarios, 9)
-        self.assertEqual(summary.passed_scenarios, 9)
+        self.assertEqual(summary.total_scenarios, 11)
+        self.assertEqual(summary.passed_scenarios, 11)
 
     def test_benchmark_reports_throughput_p95_and_peak_kb(self) -> None:
         metrics = run_benchmark(tray_count=180, batch_cap=12)

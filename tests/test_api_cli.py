@@ -124,6 +124,9 @@ class TestApiAndCli(unittest.TestCase):
         trays_2 = [t.to_dict() for t in generate_synthetic_trays(count=8, seed=202)]
         for item in trays_2:
             item["shard_id"] = "shard-late-2"
+        trays_3 = [t.to_dict() for t in generate_synthetic_trays(count=8, seed=203)]
+        for item in trays_3:
+            item["shard_id"] = "shard-after-3"
 
         self._request(
             "POST",
@@ -135,6 +138,11 @@ class TestApiAndCli(unittest.TestCase):
             "/deodor/submit-batch",
             {"column_group": "line-south", "idempotency_key": "s-2", "expected_revision": 1, "trays": trays_2},
         )
+        self._request(
+            "POST",
+            "/deodor/submit-batch",
+            {"column_group": "line-south", "idempotency_key": "s-3", "expected_revision": 2, "trays": trays_3},
+        )
 
         code_rev, rev_resp = self._request(
             "POST",
@@ -142,12 +150,36 @@ class TestApiAndCli(unittest.TestCase):
             {"column_group": "line-south", "shard_id": "shard-late-2", "reason": "late_pressure_drift"},
         )
         self.assertEqual(code_rev, 200)
-        self.assertEqual(rev_resp["revocation"]["restored_revision_no"], 3)
+        self.assertFalse(rev_resp["revocation"]["idempotent_replay"])
+        replayed_keys = [item["idempotency_key"] for item in rev_resp["revocation"]["replayed_batches"]]
+        # tainted batch and every later batch are replayed; the clean first batch is never touched
+        self.assertEqual(replayed_keys, ["s-2", "s-3"])
 
-        code_ck, ck_resp = self._request("GET", "/deodor/checkpoints?column_group=line-south&limit=10")
+        # retrying the same revocation returns the identical receipt without a second recovery
+        code_retry, retry_resp = self._request(
+            "POST",
+            "/deodor/revoke-shard",
+            {"column_group": "line-south", "shard_id": "shard-late-2", "reason": "late_pressure_drift"},
+        )
+        self.assertEqual(code_retry, 200)
+        self.assertTrue(retry_resp["revocation"]["idempotent_replay"])
+        self.assertEqual(
+            retry_resp["revocation"]["revocation_id"],
+            rev_resp["revocation"]["revocation_id"],
+        )
+        self.assertEqual(retry_resp["revocation"]["replayed_batches"], [])
+
+        code_ck, ck_resp = self._request("GET", "/deodor/checkpoints?column_group=line-south&limit=20")
         self.assertEqual(code_ck, 200)
-        self.assertEqual(ck_resp["count"], 3)
-        self.assertEqual(ck_resp["checkpoints"][0]["status"], "RESTORED")
+        statuses = {item["idempotency_key"]: item["status"] for item in ck_resp["checkpoints"]}
+        self.assertEqual(statuses["s-1"], "ACTIVE")
+        self.assertEqual(statuses["s-2"], "ROLLED_BACK")
+        self.assertEqual(statuses["s-3"], "ROLLED_BACK")
+        self.assertTrue(
+            any(key.startswith("s-3#replay-") for key in statuses),
+            "downstream batch must be replayed into a fresh checkpoint",
+        )
+        self.assertEqual(ck_resp["checkpoints"][0]["status"], "ACTIVE")
 
     def test_cli_demo_and_fault_replay_return_zero_and_valid_json(self) -> None:
         buf_demo = io.StringIO()

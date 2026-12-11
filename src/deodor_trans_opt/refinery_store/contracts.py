@@ -59,12 +59,14 @@ class DeodorCheckpoint:
     parent_checkpoint_id: str | None
     created_at: str
     shard_ids: tuple[str, ...] = field(default_factory=tuple)
+    source_idempotency_key: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "checkpoint_id": self.checkpoint_id, "column_group": self.column_group,
             "recipe_version": self.recipe_version, "revision_no": self.revision_no,
-            "idempotency_key": self.idempotency_key, "params": self.params.to_dict(),
+            "idempotency_key": self.idempotency_key, "source_idempotency_key": self.source_idempotency_key,
+            "params": self.params.to_dict(),
             "effective_weight": self.effective_weight, "tray_count": self.tray_count,
             "digest_sha256": self.digest_sha256, "status": self.status,
             "parent_checkpoint_id": self.parent_checkpoint_id,
@@ -99,6 +101,49 @@ class RevocationRecord:
             "rolled_back_checkpoint_id": self.rolled_back_checkpoint_id,
             "restored_checkpoint_id": self.restored_checkpoint_id,
             "restored_revision_no": self.restored_revision_no, "reason": self.reason, "created_at": self.created_at,
+        }
+
+
+@dataclass(frozen=True)
+class BatchSubmissionRecord:
+    """Persisted original batch submission request used for clean replay after a shard revocation."""
+
+    idempotency_key: str
+    column_group: str
+    recipe_version: str
+    sequence_no: int
+    request_payload: dict[str, Any]
+    created_at: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "idempotency_key": self.idempotency_key, "column_group": self.column_group,
+            "recipe_version": self.recipe_version, "sequence_no": self.sequence_no,
+            "request_payload": dict(self.request_payload), "created_at": self.created_at,
+        }
+
+
+@dataclass(frozen=True)
+class RevocationRecoveryPlan:
+    """Scope of a shard revocation: the tainted checkpoint, clean ancestor, and affected downstream batches."""
+
+    record: RevocationRecord
+    tainted_checkpoint: DeodorCheckpoint
+    clean_ancestor: DeodorCheckpoint | None
+    affected_batches: tuple[BatchSubmissionRecord, ...]
+    revoked_shard_ids: tuple[str, ...]
+    idempotent_replay: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "record": self.record.to_dict(),
+            "tainted_checkpoint_id": self.tainted_checkpoint.checkpoint_id,
+            "tainted_revision_no": self.tainted_checkpoint.revision_no,
+            "clean_ancestor_checkpoint_id": None if self.clean_ancestor is None else self.clean_ancestor.checkpoint_id,
+            "affected_idempotency_keys": [item.idempotency_key for item in self.affected_batches],
+            "affected_revision_count": len(self.affected_batches),
+            "revoked_shard_ids": list(self.revoked_shard_ids),
+            "idempotent_replay": self.idempotent_replay,
         }
 
 

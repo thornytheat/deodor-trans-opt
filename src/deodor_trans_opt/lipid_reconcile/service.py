@@ -204,8 +204,60 @@ def run_fault_replay() -> FaultReplaySummary:
         rev = store.revoke_shard("line-fault", "sh-tainted", "late_vacuum_leak", p0)
         restored = store.latest_checkpoint("line-fault")
         scenarios.append(FaultScenarioResult("late_shard_revocation_rollback", restored is not None and abs(restored.params.bias - p0.bias) <= 1e-12, f"restored={rev.restored_revision_no}"))
+
+        retry_rev = store.revoke_shard("line-fault", "sh-tainted", "late_vacuum_leak", p0)
+        scenarios.append(FaultScenarioResult(
+            "shard_revocation_idempotent_retry",
+            retry_rev.revocation_id == rev.revocation_id and store.health_snapshot().revocation_count == 1,
+            f"ledger_rows={store.health_snapshot().revocation_count}",
+        ))
     finally:
         store.close()
 
+    replay_ok, replay_detail = _run_recovery_replay_scenario()
+    scenarios.append(FaultScenarioResult("revocation_replay_matches_clean_rerun", replay_ok, replay_detail))
+
     passed_cnt = sum(1 for item in scenarios if item.passed)
     return FaultReplaySummary(len(scenarios), passed_cnt, passed_cnt == len(scenarios), tuple(scenarios))
+
+
+def _run_recovery_replay_scenario() -> tuple[bool, str]:
+    """End-to-end check that revoking a faulty shard reproduces a clean rerun without that shard."""
+    from deodor_trans_opt.pipeline import DeodorPipeline
+
+    def build_trays(seed: int, shard_id: str) -> list:
+        trays = [item.to_dict() for item in generate_synthetic_trays(count=16, seed=seed)]
+        for item in trays:
+            item["shard_id"] = shard_id
+        return trays
+
+    clean = DeodorPipeline(":memory:")
+    try:
+        clean.submit_batch("line-replay", build_trays(31, "sh-good"), "rk1", expected_revision=0)
+        clean.submit_batch("line-replay", build_trays(33, "sh-after"), "rk3", expected_revision=1)
+        expected = clean.store.latest_checkpoint("line-replay")
+    finally:
+        clean.close()
+
+    tainted = DeodorPipeline(":memory:")
+    try:
+        tainted.submit_batch("line-replay", build_trays(31, "sh-good"), "rk1", expected_revision=0)
+        tainted.submit_batch("line-replay", build_trays(32, "sh-leak"), "rk2", expected_revision=1)
+        tainted.submit_batch("line-replay", build_trays(33, "sh-after"), "rk3", expected_revision=2)
+        response = tainted.revoke_shard("line-replay", "sh-leak", "vacuum_seal_leak")
+        recovered = tainted.store.latest_checkpoint("line-replay")
+        if recovered is None or expected is None:
+            return (False, "missing checkpoint")
+        bias_match = abs(recovered.params.bias - expected.params.bias) <= 1e-12
+        weights_match = recovered.params.weights == expected.params.weights
+        steps_match = recovered.params.step_count == expected.params.step_count
+        replayed = [item["idempotency_key"] for item in response["replayed_batches"]]
+        scope_ok = replayed == ["rk2", "rk3"]
+        clean_survives = any(
+            item.idempotency_key == "rk1" and item.status == "ACTIVE"
+            for item in tainted.store.list_checkpoints("line-replay", limit=50)
+        )
+        passed = bias_match and weights_match and steps_match and scope_ok and clean_survives
+        return (passed, f"bias_match={bias_match},weights_match={weights_match},scope={replayed},clean_survives={clean_survives}")
+    finally:
+        tainted.close()

@@ -43,6 +43,9 @@
 | 极端尺度 `1e120` / `1e-120` 范数计算结果 | 有限浮点数，无 `NaN`/`Inf` |
 | 配方版本切换时历史微批缓存状态 | 必须强制清零，且在回执中记录 `reset_triggered = true` |
 | 高亚麻酸油种（`linolenic_pct >= 7.0`）低温合法工况 | 保留权重 `>= min_long_tail_weight`（默认 `0.45`），禁止误判剔除 |
+| 分片撤回恢复后权重/对账与未收故障分片的洁净重跑 | 权重最大偏差 `<= 1e-10`，有效权重与活跃塔板数完全一致 |
+| 同一 `(column_group, shard_id)` 撤回重试 | 返回同一回执，撤回仅生效一次（账本仅一行） |
+| 多塔恢复耗时与峰值内存 | 均不超过对应洁净重跑的 `2.0x` |
 
 ## 3. HTTP JSON API 契约
 
@@ -90,11 +93,17 @@
 返回按 `revision_no` 倒序排列的检查点列表。
 
 ### `POST /deodor/revoke-shard`
-撤回异常或迟到塔板分片并回滚至父检查点：
+撤回异常或迟到塔板分片，并以洁净重跑方式恢复该塔组：
 ```json
 {"column_group": "line-east", "shard_id": "shard-leak-02", "reason": "vacuum_seal_leak"}
 ```
-返回 `200 OK` 及 `restored_checkpoint_id`、`rolled_back_checkpoint_id`、`revocation_id`。
+返回 `200 OK` 及 `revocation_id`、`rolled_back_checkpoint_id`、`restored_checkpoint_id` 与 `replayed_batches` 明细。恢复语义：
+
+- **影响面界定**：仅使首次承载该分片的检查点及其后检查点失效（标记 `ROLLED_BACK`），此前的洁净检查点保持 `ACTIVE` 不动；受影响批次按提交顺序列入 `replayed_batches`。
+- **洁净重放对齐**：每个受影响批次使用其原始提交报文（持久化于 `batch_submissions`）重放，撤回分片的塔板在入口剔除，并沿用该批次自身锁定的 `recipe_version`（含换版强制清零），恢复后的抑制率权重、有效权重与对账结果与“从未收到故障分片”的洁净重跑严格一致（权重偏差 `<= 1e-10`）。
+- **首批撤回配方钉住**：撤回某塔组首个批次时，基线恢复为该批次配方版本的初始参数，不会退化为服务标准版配方。
+- **幂等回执**：相同 `(column_group, shard_id)` 重试返回同一 `revocation_id`，`idempotent_replay: true` 且 `replayed_batches` 为空，撤回只生效一次；不存在的分片返回 `404`。
+- **续训隔离**：撤回完成后的新提交会自动剔除所有已撤回分片的塔板；多塔恢复的耗时与峰值内存不超过洁净重跑的两倍。
 
 ## 4. CLI 规范
 
@@ -102,7 +111,7 @@
 
 - `demo`：运行典型多塔混批（含高亚麻酸油种与填充槽位）全链路演示，输出 JSON 报告。
 - `bench --trays N --batch-cap K`：生成 `N` 条确定性塔板样本，执行微批归约与参数更新，输出 `trays_per_sec`、`elapsed_ms`、`p95_ms` 与 `peak_kb`。
-- `fault-replay`：执行极端尺度、大偏置叠加、缺失哨兵、零方差、真空泄漏、配方换版、幂等重放、乐观锁冲突与分片撤回九项异常回放校验，全部通过返回退出码 `0`。
+- `fault-replay`：执行极端尺度、大偏置叠加、缺失哨兵、零方差、真空泄漏、配方换版、幂等重放、乐观锁冲突、分片撤回、撤回幂等重试与撤回洁净重放对齐十一项异常回放校验，全部通过返回退出码 `0`。
 - `serve --host H --port P --db PATH`：启动多线程 HTTP 服务。
 
 ## 5. 预留扩展契约（二期）
