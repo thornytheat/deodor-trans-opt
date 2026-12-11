@@ -1,0 +1,40 @@
+{
+  "column_family": "structured-packed-deodorizer-v2",
+  "default_recipe_version": "recipe-2026.04-std",
+  "window_duration_ms": 900000,
+  "default_micro_batch_size": 8,
+  "feature_order": [
+    "oil_temp_c",
+    "vacuum_mbar",
+    "sparge_steam_pct",
+    "residence_min",
+    "linolenic_pct",
+    "thermal_load_idx"
+  ],
+  "default_centers": {
+    "oil_temp_c": 228.0,
+    "vacuum_mbar": 2.4,
+    "sparge_steam_pct": 1.45,
+    "residence_min": 52.0,
+    "linolenic_pct": 5.5,
+    "thermal_load_idx": 1.0
+  },
+  "default_scales": {
+    "oil_temp_c": 18.0,
+    "vacuum_mbar": 0.85,
+    "sparge_steam_pct": 0.45,
+    "residence_min": 14.0,
+    "linolenic_pct": 4.0,
+    "thermal_load_idx": 0.35
+  },
+  "min_scale_floor": 1e-06,
+  "sentinels": [-999.0, -9999.0, -99999.0],
+  "optimizer": {
+    "base_lr": 0.08,
+    "step_decay": 0.05,
+    "l1_penalty": 0.002,
+    "l2_penalty": 0.01,
+    "hinge_margin": 0.04,
+    "grad_clip_norm": 5.0
+  }
+}

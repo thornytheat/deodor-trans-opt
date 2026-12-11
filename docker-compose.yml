@@ -1,0 +1,13 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18543:8080"
+    environment:
+      PYTHONPATH: /app/src
+      DEODOR_HOST: 0.0.0.0
+      DEODOR_PORT: "8080"
+      DEODOR_DB_PATH: /app/data/refinery_deodor.sqlite3
+    restart: unless-stopped

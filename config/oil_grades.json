@@ -1,0 +1,51 @@
+{
+  "grades": {
+    "rapeseed_std": {
+      "oil_temp_range": [205.0, 255.0],
+      "vacuum_mbar_range": [1.0, 5.5],
+      "steam_pct_range": [0.6, 2.8],
+      "residence_min_range": [30.0, 85.0],
+      "linolenic_threshold": 7.0,
+      "long_tail_sensitive": false,
+      "min_long_tail_weight": 0.2
+    },
+    "soybean_std": {
+      "oil_temp_range": [210.0, 260.0],
+      "vacuum_mbar_range": [1.0, 5.5],
+      "steam_pct_range": [0.7, 3.0],
+      "residence_min_range": [30.0, 90.0],
+      "linolenic_threshold": 7.0,
+      "long_tail_sensitive": false,
+      "min_long_tail_weight": 0.2
+    },
+    "flaxseed_high_c183": {
+      "oil_temp_range": [175.0, 215.0],
+      "vacuum_mbar_range": [0.5, 2.8],
+      "steam_pct_range": [0.5, 3.8],
+      "residence_min_range": [35.0, 120.0],
+      "linolenic_threshold": 7.0,
+      "long_tail_sensitive": true,
+      "min_long_tail_weight": 0.45
+    },
+    "perilla_high_c183": {
+      "oil_temp_range": [172.0, 212.0],
+      "vacuum_mbar_range": [0.5, 2.6],
+      "steam_pct_range": [0.5, 3.8],
+      "residence_min_range": [40.0, 125.0],
+      "linolenic_threshold": 7.0,
+      "long_tail_sensitive": true,
+      "min_long_tail_weight": 0.45
+    },
+    "sunflower_winterized": {
+      "oil_temp_range": [200.0, 252.0],
+      "vacuum_mbar_range": [0.9, 5.0],
+      "steam_pct_range": [0.6, 2.6],
+      "residence_min_range": [28.0, 80.0],
+      "linolenic_threshold": 7.0,
+      "long_tail_sensitive": false,
+      "min_long_tail_weight": 0.2
+    }
+  },
+  "vacuum_leak_mbar_limit": 8.5,
+  "stuck_gauge_variance_floor": 1e-07
+}

@@ -1,0 +1,2 @@
+# 纯 Python 3.11 标准库实现，零第三方依赖
+# Zero third-party dependencies (Python 3.11 standard library only)
